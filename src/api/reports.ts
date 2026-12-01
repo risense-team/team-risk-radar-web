@@ -8,7 +8,7 @@ export interface PlanComparison {
   initialPlan: { version: number } | null;
   finalPlan: { version: number } | null;
   tasks: {
-    taskId: number; title: string;
+    taskId: number; title: string; status?: string;
     initialDueDate: string | null; finalDueDate: string | null; currentDueDate: string | null;
     actualCompletedAt: string | null;
     completionDeltaDaysFromInitial: number | null;

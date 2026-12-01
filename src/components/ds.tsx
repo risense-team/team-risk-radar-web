@@ -147,7 +147,7 @@ const riskLevels = {
   CRITICAL: { variant: 'critical', label: '심각' },
 } as const;
 
-export function RiskScore({ score, level, emptyLabel = "위험 점수 · 연동 대기" }: {
+export function RiskScore({ score, level, emptyLabel = "미산정" }: {
   score: number | null; level?: keyof typeof riskLevels | null; emptyLabel?: string;
 }) {
   if (score === null) return <Badge variant="outline">{emptyLabel}</Badge>;

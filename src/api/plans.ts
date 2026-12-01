@@ -2,7 +2,9 @@ import { apiRequest } from "./client.ts";
 
 export interface Finding {
   id: string;
+  code?: string;
   taskId: number | null;
+  taskTitle?: string | null;
   relatedTaskIds: number[];
   title: string;
   message: string;
@@ -19,6 +21,7 @@ export interface PlanDiagnostics {
 interface PlanState {
   planningStatus: "DRAFT" | "CONFIRMED" | "CHANGES_PENDING";
   latestVersion: number;
+  changes?: PlanChanges | null;
 }
 
 interface PlanCheck {
@@ -36,9 +39,15 @@ interface PlanVersion {
   reason: string | null;
 }
 
-interface PlanChanges {
-  projectFields: unknown;
-  tasks: { taskId: number; type: "ADDED" | "MODIFIED" | "REMOVED"; changedFields: string[]; before: unknown; after: unknown }[];
+interface PlanTaskSnapshot {
+  title: string;
+  startDate: string | null;
+  dueDate: string | null;
+}
+
+export interface PlanChanges {
+  projectFields: string[];
+  tasks: { taskId: number; type: "ADDED" | "MODIFIED" | "REMOVED"; changedFields: string[]; before: PlanTaskSnapshot | null; after: PlanTaskSnapshot | null }[];
 }
 
 const base = (projectId: number) => `/projects/${projectId}/plan`;

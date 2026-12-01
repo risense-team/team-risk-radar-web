@@ -3,31 +3,29 @@ import { projectsApi, type ProjectResponse } from '@/api/projects';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/context';
 import { useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
-import { X, AlertTriangle } from 'lucide-react';
-import { sampleTasks } from '@/data/sampleData';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { X } from 'lucide-react';
 import { Btn, Divider, NavBack } from '@/components/ds';
 
 export function ProjectClose() {
   const { projectId } = useParams();
   if (projectId) return <ProjectLoader key={projectId} id={projectId}>{(project, reload) => <CloseForm key={`${project.id}:${project.updatedAt}`} project={project} reload={reload} />}</ProjectLoader>;
-  return <CloseForm />;
+  return <Navigate to="/projects" replace />;
 }
 
-function CloseForm({ project, reload }: { project?: ProjectResponse; reload?: () => void }) {
+function CloseForm({ project, reload }: { project: ProjectResponse; reload: () => void }) {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const inFlight = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [locked, setLocked] = useState(false);
-  const canClose = (!project || (project.myRole !== 'MEMBER' && project.status !== 'CLOSED')) && !locked;
-  const settingsPath = project ? `/projects/${project.id}/settings` : '/settings';
+  const canClose = project.myRole !== 'MEMBER' && project.status !== 'CLOSED' && !locked;
+  const settingsPath = `/projects/${project.id}/settings`;
   const [confirmed, setConfirmed] = useState(false);
 
   const close = async () => {
     if (!confirmed || !canClose || inFlight.current) return;
-    if (!project) { navigate('/projects'); return; }
     inFlight.current = true; setBusy(true); setError('');
     try {
       await projectsApi.close(String(project.id));
@@ -41,31 +39,6 @@ function CloseForm({ project, reload }: { project?: ProjectResponse; reload?: ()
     } finally { inFlight.current = false; setBusy(false); }
   };
 
-  const incompleteCount = sampleTasks.filter(t => t.status !== '완료' && t.status !== '취소').length;
-  const unassignedCount = sampleTasks.filter(t => t.assignees.length === 0).length;
-
-  const statusItems = project ? [
-    { label: '미완료 작업', value: '연결 대기', note: '작업 정보 연결 후 확인할 수 있습니다', warn: false },
-    { label: '미배정 작업', value: '연결 대기', note: '', warn: false },
-    { label: '최근 체크인 누락', value: '통계 연동 보류', note: '', warn: false },
-    { label: '취소된 작업', value: '연결 대기', note: '', warn: false },
-  ] : [
-    {
-      label: '미완료 작업',
-      value: `${incompleteCount}개`,
-      note: incompleteCount > 0 ? '완료 또는 취소되지 않은 작업이 있습니다' : '모든 작업이 완료됐습니다',
-      warn: incompleteCount > 0,
-    },
-    {
-      label: '미배정 작업',
-      value: `${unassignedCount}개`,
-      note: unassignedCount > 0 ? '아직 담당자가 없는 작업이 있습니다' : '',
-      warn: unassignedCount > 0,
-    },
-    { label: '최근 체크인 누락', value: '1명', note: '박서연이 2회 연속 체크인하지 않았습니다', warn: true },
-    { label: '취소된 작업', value: '0개', note: '', warn: false },
-  ];
-
   return (
     <div className="min-h-screen bg-white">
       <header className="h-12 border-b border-[#E5E7EB] bg-white sticky top-0 z-20 flex items-center">
@@ -77,9 +50,9 @@ function CloseForm({ project, reload }: { project?: ProjectResponse; reload?: ()
       </header>
 
       <main className="max-w-2xl mx-auto px-6 py-6 space-y-5">
-        {project ? <h1 className="text-lg font-semibold">{project.title}</h1> : <p className="text-sm text-muted-foreground">샘플 화면입니다. 실제 프로젝트를 종료하지 않습니다.</p>}
-        {project?.myRole === 'MEMBER' && <p role="status">프로젝트 종료는 팀장·공동 팀장만 가능합니다.</p>}
-        {project?.status === 'CLOSED' && <p role="status">이미 종료된 프로젝트입니다.</p>}
+        <h1 className="text-lg font-semibold">{project.title}</h1>
+        {project.myRole === 'MEMBER' && <p role="status">프로젝트 종료는 팀장·공동 팀장만 가능합니다.</p>}
+        {project.status === 'CLOSED' && <p role="status">이미 종료된 프로젝트입니다.</p>}
         {error && <div className="space-y-2"><p role="alert" className="text-destructive">{error}</p><Btn disabled={busy} onClick={reload}>최신 상태 불러오기</Btn></div>}
         {/* Disabled features */}
         <section className="border border-[#FECACA] bg-[#FEF2F2] rounded-md overflow-hidden">
@@ -99,31 +72,7 @@ function CloseForm({ project, reload }: { project?: ProjectResponse; reload?: ()
                 {item}
               </div>
             ))}
-            <p className="text-[11px] text-[#B91C1C] mt-2">{project ? '최종 리포트는 통계 연동 후 제공됩니다.' : '종료 후에도 최종 리포트 조회는 가능합니다.'}</p>
-          </div>
-        </section>
-
-        {/* Current state summary */}
-        <section className="border border-[#E5E7EB] rounded-md overflow-hidden">
-          <div className="px-5 py-3 bg-[#F9FAFB] border-b border-[#E5E7EB]">
-            <span className="text-[12px] font-semibold text-[#374151]">종료 전 현재 상태</span>
-          </div>
-          <div className="divide-y divide-[#E5E7EB]">
-            {statusItems.map(item => (
-              <div key={item.label} className="flex items-start justify-between gap-3 px-5 py-3">
-                <div className="flex items-start gap-2">
-                  {item.warn
-                    ? <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-                    : <span className="w-4 h-4 flex items-center justify-center text-muted-foreground shrink-0">{project ? '—' : '✓'}</span>
-                  }
-                  <div>
-                    <p className="text-[13px] font-medium text-[#111827]">{item.label}</p>
-                    {item.note && <p className="text-[11px] text-[#9CA3AF] mt-0.5">{item.note}</p>}
-                  </div>
-                </div>
-                <span className="text-[13px] font-semibold text-[#374151] shrink-0">{item.value}</span>
-              </div>
-            ))}
+            <p className="text-[11px] text-[#B91C1C] mt-2">종료 후에도 최종 리포트를 볼 수 있습니다.</p>
           </div>
         </section>
 

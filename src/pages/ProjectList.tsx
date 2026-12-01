@@ -32,7 +32,7 @@ export function ProjectList() {
   });
 
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-[calc(100dvh-3rem)] bg-white">
       {/* Top nav */}
       <header className="h-12 lg:h-[3.3rem] border-b border-[#E5E7EB] bg-white sticky top-0 z-20 flex items-center justify-between px-6">
         <div className="flex items-center gap-2">
@@ -52,7 +52,6 @@ export function ProjectList() {
         <div className="flex items-center justify-between mb-6 lg:mb-7">
           <div>
             <h1 className="text-[18px] lg:text-[20px] font-semibold text-[#111827] tracking-tight">내 프로젝트</h1>
-            <p className="text-[13px] lg:text-[14px] text-[#6B7280] mt-0.5">참여 중인 팀 프로젝트</p>
           </div>
           <span className="text-[12px] lg:text-[13px] text-[#9CA3AF]">{!loading && !error && `${projectList.length}개`}</span>
         </div>
@@ -146,34 +145,6 @@ export function ProjectList() {
               );
             })
           )}
-        </div>
-
-        {/* Quick nav for demo */}
-        <div className="mt-10 lg:mt-11">
-          <p className="text-[11px] lg:text-[12px] font-medium text-[#9CA3AF] uppercase tracking-wide mb-3">데모 화면 이동</p>
-          <p className="text-[12px] lg:text-[13px] text-muted-foreground mb-3">아래 화면은 샘플 데이터 미리보기입니다. 위의 실제 프로젝트 정보와는 연결되지 않습니다.</p>
-          <div className="grid grid-cols-2 gap-1.5 lg:gap-2">
-            {[
-              { label: '팀장 대시보드', path: '/dashboard' },
-              { label: '팀원 홈', path: '/member-home' },
-              { label: '1분 체크인', path: '/checkin' },
-              { label: '작업 보드', path: '/task-board' },
-              { label: '체크인 현황', path: '/checkin-status' },
-              { label: '팀원 관리', path: '/members' },
-              { label: '최종 리포트', path: '/report' },
-              { label: '프로젝트 설정', path: '/settings' },
-              { label: '인증 화면', path: '/auth' },
-            ].map(item => (
-              <button
-                key={item.path}
-                onClick={() => navigate(item.path)}
-                className="flex items-center justify-between px-3 py-2 lg:px-3.5 lg:py-2.5 rounded-md border border-[#E5E7EB] hover:bg-[#F9FAFB] text-[12px] lg:text-[13px] text-[#374151] transition-colors"
-              >
-                {item.label}
-                <ChevronRight className="w-3 h-3 text-[#D1D5DB]" />
-              </button>
-            ))}
-          </div>
         </div>
       </main>
     </div>

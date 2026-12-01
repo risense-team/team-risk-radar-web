@@ -1,6 +1,6 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { TaskIssue } from "@/components/TaskIssue";
-import { TaskRisk } from "@/components/TaskRisk";
+import { TaskCheckinHistory } from "@/components/ProjectInsights";
 import { GripVertical, House } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ApiError } from "@/api/client";
@@ -12,6 +12,7 @@ import { TaskForm } from "@/components/TaskForm";
 import {
   Btn,
   NavBack,
+  RiskScore,
   SizeBadgeDs,
   ProgressBar,
   Input,
@@ -125,7 +126,7 @@ function Detail({
                 <div className="flex items-center gap-3 flex-wrap min-w-0 flex-1">
                   <h1 className="text-lg break-words">{t.title}</h1>
                   <SizeBadgeDs size={t.size} />
-                  <TaskRisk task={t} />
+                  <RiskScore score={t.riskScore ?? null} level={t.riskLevel} emptyLabel="미산정" />
                 </div>
                 {manager && (
                   <div className="flex items-center gap-2 ml-auto shrink-0">
@@ -135,11 +136,7 @@ function Detail({
                     >
                       작업 설정
                     </Btn>
-                    {t.status === "CANCELLED" ? (
-                      <Btn disabled title="복구 API 연결 대기">
-                        복구 · 연결 대기
-                      </Btn>
-                    ) : (
+                    {t.status !== "CANCELLED" && (
                       <Btn
                         disabled={!writable || action.busy}
                         onClick={() => setCancel(true)}
@@ -220,9 +217,7 @@ function Detail({
                     }
                   />
                   <TaskIssue project={current} task={t} members={q.data.members} />
-                  <Section title="체크인 기록">
-                    <p>체크인 API 연결 대기</p>
-                  </Section>
+                  <TaskCheckinHistory key={t.id} projectId={project.id} taskId={t.id} />
                   <TaskArtifacts
                     project={current}
                     task={t}

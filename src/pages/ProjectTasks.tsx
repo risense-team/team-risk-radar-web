@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
-import { moveTask } from "@/lib/taskOrder";
+import { compareTaskStart, moveTask } from "@/lib/taskOrder";
 import { ApiError } from "@/api/client";
-import { Plus, ChevronDown, ClipboardCheck, Ellipsis, Info, SlidersHorizontal, GripVertical, Trash2, Users } from "lucide-react";
+import { Plus, ChevronDown, ClipboardCheck, Ellipsis, FileText, Info, SlidersHorizontal, GripVertical, Trash2, Users } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuSeparator,
@@ -13,12 +13,12 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { ProjectCalendarPanel, type CalendarLinks } from "@/pages/ProjectCalendar";
 import { ProjectLoader } from "@/components/ProjectLoader";
 import { TaskForm } from "@/components/TaskForm";
-import { TaskRisk } from "@/components/TaskRisk";
 import {
   Badge,
   Btn,
   NavBack,
   RoleBadgeDs,
+  RiskScore,
   Input,
   SizeBadgeDs,
   ProgressBar,
@@ -75,10 +75,6 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
 }) {
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const deleteAction = useApiAction();
-  const overview = useApiQuery(useCallback((signal: AbortSignal) => {
-    void q.data;
-    return projectsApi.overview(String(project.id), signal);
-  }, [project.id, q.data]), true);
   const [searchParams, setSearchParams] = useSearchParams();
   const recommendedType = searchParams.get("template");
   const action = useApiAction();
@@ -87,7 +83,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
   const canManage = project.myRole !== "MEMBER";
   const [form, setForm] = useState<"create" | "templates" | null>(null);
   const [filter, setFilter] = useState("전체");
-  const [sort, setSort] = useState("기본 순서");
+  const [sort, setSort] = useState("시작일");
   const [cancelled, setCancelled] = useState(false);
   const [analysisFilter, setAnalysisFilter] = useState<"overdue" | "dueSoon" | "missingCompletionEvidence" | null>(null);
   const writable =
@@ -104,7 +100,8 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
       return true;
     })
     .sort((a, b) =>
-      sort === "리스크"
+      sort === "시작일" ? compareTaskStart(a, b)
+        : sort === "리스크"
         ? (b.riskScore ?? -Infinity) - (a.riskScore ?? -Infinity) || a.sortOrder - b.sortOrder
         : sort === "진행률"
         ? b.progress - a.progress
@@ -117,7 +114,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
   const [ghost, setGhost] = useState<{ x: number; y: number; title: string } | null>(null);
   const [dragSource, setDragSource] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: number; placement: "before" | "after" } | null>(null);
-  const canReorder = writable && !action.busy && !q.loading && !q.error && !form && sort === "기본 순서" && filter === "전체" && !cancelled && !analysisFilter;
+  const canReorder = writable && !action.busy && !q.loading && !q.error && !form && sort === "수동 순서" && filter === "전체" && !cancelled && !analysisFilter;
   const resetDrag = () => { dragging.current = null; setDragSource(null); setDropTarget(null); setGhost(null); };
   const reorder = (source: number, target: number, placement?: "before" | "after") => {
     if (!canReorder || source === target) return;
@@ -162,7 +159,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
         <NavBack label="목록" onClick={() => navigate("/projects")} />
         <span className="text-sm font-semibold">작업 보드</span>
       </header>
-      <main className="mx-auto max-w-6xl space-y-6 px-6 py-4 sm:py-6">
+      <main className="mx-auto max-w-6xl space-y-6 px-6 pt-4 pb-24 sm:pt-6 sm:pb-28">
         <section aria-labelledby="project-heading">
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -205,7 +202,12 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
                   </DropdownMenuSub>
-                  <DropdownMenuItem asChild><Link to={`${projectPath}/report`}>최종 리포트</Link></DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <Link to={`${projectPath}/report`} className="gap-2">
+                      <FileText aria-hidden="true" className="size-4 text-muted-foreground" />
+                      최종 리포트
+                    </Link>
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger className="gap-2">
@@ -238,7 +240,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
           onCancel={event => { if (deleteAction.busy) event.preventDefault(); }}>
           <h2 id="delete-project-title" className="font-semibold">프로젝트를 삭제할까요?</h2>
           <p id="delete-project-description" className="mt-2 break-words text-sm">
-            ‘{project.title}’에 대한 삭제 요청을 보냅니다. 프로젝트가 삭제되면 이 화면에서 되돌릴 수 없습니다.
+            ‘{project.title}’ 프로젝트를 삭제하면 되돌릴 수 없습니다.
           </p>
           {deleteAction.error && <p role="alert" className="mt-2 text-sm text-red-700">{deleteAction.error}</p>}
           <div className="mt-4 flex justify-end gap-2">
@@ -250,14 +252,6 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
               )}>{deleteAction.busy ? "삭제 중…" : "삭제"}</Btn>
           </div>
         </dialog>}
-        <section aria-label="프로젝트 현황" className="flex flex-wrap items-center gap-3 text-sm">
-          {overview.data ? <>
-            <Badge variant="outline">지연 작업 {overview.data.overdueTasks}개</Badge>
-            <Badge variant="outline">미해결 이슈 작업 {overview.data.openIssueTasks}개</Badge>
-            <Btn onClick={overview.retry} disabled={overview.loading}>현황 새로고침</Btn>
-          </> : overview.error ? <><p role="alert">{overview.error}</p><Btn onClick={overview.retry}>현황 다시 시도</Btn></>
-            : <p role="status">프로젝트 현황을 불러오는 중…</p>}
-        </section>
         <ProjectCalendarPanel project={project} query={q} links={links} templates={templates} requestTemplates={requestTemplates} recommendedType={recommendedType} onRecommendationDismiss={() => {
           if (!recommendedType) return;
           setSearchParams(current => {
@@ -294,7 +288,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
           <div className="relative">
             <select aria-label="작업 정렬" value={sort} onChange={(e) => setSort(e.target.value)}
               className="h-8 cursor-pointer appearance-none rounded-md border border-border bg-white pl-3 pr-8 text-xs font-medium text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {["기본 순서", "마감일", "진행률", "리스크"].map((s) => <option key={s} value={s}>{s}</option>)}
+              {["시작일", "수동 순서", "마감일", "진행률", "리스크"].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           </div>
@@ -447,7 +441,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       <SizeBadgeDs size={t.size} />
                     </td>
                     <td className="p-3">
-                      <TaskRisk task={t} />
+                      <RiskScore score={t.riskScore ?? null} level={t.riskLevel} emptyLabel="미산정" />
                     </td>
                   </tr>
                 ))}

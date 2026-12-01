@@ -1,9 +1,10 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { MemberWorkload } from "@/components/ProjectInsights";
 import { useCallback, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { ProjectLoader } from "@/components/ProjectLoader";
 import { InviteLinkPanel } from "@/components/InviteLinkPanel";
-import { Btn, NavBack, RoleBadgeDs, AlertBanner } from "@/components/ds";
+import { Btn, NavBack, RoleBadgeDs } from "@/components/ds";
 import { projectsApi, ROLE_LABELS, type ProjectResponse } from "@/api/projects";
 import { teamApi, type Member, type Role } from "@/api/team";
 import { useApiQuery } from "@/hooks/useApiQuery";
@@ -162,11 +163,6 @@ function TeamView({
                 ))}
               </section>
             )}
-            <AlertBanner
-              level="info"
-              title="팀장은 최소 1명이 남아있어야 합니다"
-              desc="역할 변경은 팀장만 가능합니다. 공동 팀장은 일반 팀원만 내보낼 수 있습니다."
-            />
             <section className="border border-border rounded-md overflow-hidden">
               <h2 className="px-5 py-3 bg-muted">
                 팀원 목록 ({members.length}명)
@@ -194,8 +190,7 @@ function TeamView({
                         가입{" "}
                         {m.joinedAt
                           ? new Date(m.joinedAt).toLocaleDateString("ko-KR")
-                          : "—"}{" "}
-                        · 작업 연결 대기 · 체크인 통계 보류
+                          : "—"}
                       </p>
                     </div>
                     {!inviteOnly && (
@@ -243,6 +238,7 @@ function TeamView({
             </section>
           </>
         )}
+        {!inviteOnly && <MemberWorkload key={project.id} projectId={project.id} />}
         <Btn onClick={() => navigate(`/projects/${project.id}/tasks`)}>
           작업 보드로 이동
         </Btn>

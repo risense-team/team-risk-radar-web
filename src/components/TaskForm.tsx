@@ -14,6 +14,7 @@ export function TaskForm({
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [size, setSize] = useState(initial?.size ?? "M");
+  const [startDate, setStartDate] = useState(initial?.startDate ?? "");
   const [dueDate, setDueDate] = useState(initial?.dueDate ?? "");
   const [error, setError] = useState("");
   const submit = (e: FormEvent) => {
@@ -22,9 +23,15 @@ export function TaskForm({
       setError("작업명을 입력해주세요.");
       return;
     }
+    if (startDate && dueDate && startDate > dueDate) {
+      setError("작업 시작일은 마감일보다 늦을 수 없습니다.");
+      return;
+    }
+    setError("");
     onSave({
       title: title.trim(),
       size,
+      startDate: startDate || null,
       dueDate: dueDate || null,
       sortOrder: null,
     });
@@ -52,6 +59,12 @@ export function TaskForm({
             ))}
           </select>
         </label>
+        <Input
+          label="작업 시작일 (선택)"
+          type="date"
+          value={startDate}
+          onChange={(e) => setStartDate(e.target.value)}
+        />
         <Input
           label="작업 마감일 (선택)"
           type="date"

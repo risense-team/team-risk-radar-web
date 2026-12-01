@@ -4,8 +4,8 @@ import { ProjectLoader } from '@/components/ProjectLoader';
 import { projectsApi, DAY_LABELS, type CheckinDay, type ProjectResponse } from '@/api/projects';
 import { ApiError } from '@/api/client';
 import { useAuth } from '@/auth/context';
-import { useNavigate, useParams } from 'react-router';
-import { RefreshCw, Copy, AlertOctagon } from 'lucide-react';
+import { Navigate, useNavigate, useParams } from 'react-router';
+import { AlertOctagon } from 'lucide-react';
 import { Btn, Input, NavBack } from '@/components/ds';
 
 const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -13,10 +13,10 @@ const DAYS = ['월', '화', '수', '목', '금', '토', '일'];
 export function ProjectSettings() {
   const { projectId } = useParams();
   if (projectId) return <ProjectLoader key={projectId} id={projectId}>{(project, reload) => <SettingsForm key={`${project.id}:${project.updatedAt}`} project={project} reload={reload} />}</ProjectLoader>;
-  return <SettingsForm />;
+  return <Navigate to="/projects" replace />;
 }
 
-function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?: () => void }) {
+function SettingsForm({ project, reload }: { project: ProjectResponse; reload: () => void }) {
   const navigate = useNavigate();
   const { logout } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -24,17 +24,15 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [locked, setLocked] = useState(false);
   const inFlight = useRef(false);
-  const manager = !project || project.myRole !== 'MEMBER';
-  const writable = manager && (!project || project.status === 'IN_PROGRESS') && !locked;
-  const backPath = project ? `/projects/${project.id}/tasks` : '/dashboard';
-  const [title, setTitle] = useState(project?.title ?? 'HCI 기말 발표 과제');
-  const [className, setClassName] = useState(project ? project.className ?? '' : '인간컴퓨터상호작용');
-  const [deadline, setDeadline] = useState(project?.deadline ?? '2024-06-13');
-  const [checkinFreq, setCheckinFreq] = useState(project?.checkinFrequency ?? 3);
-  const [checkinDays, setCheckinDays] = useState<string[]>(project ? project.checkinDays.map(day => DAY_LABELS[day]) : ['월', '수', '금']);
-  const [checkinTime, setCheckinTime] = useState(project?.checkinTime.slice(0, 5) ?? '23:59');
-  const [inviteLink] = useState(() => `${window.location.origin}/join?token=abc123xyz`);
-  const [copied, setCopied] = useState(false);
+  const manager = project.myRole !== 'MEMBER';
+  const writable = manager && project.status === 'IN_PROGRESS' && !locked;
+  const backPath = `/projects/${project.id}/tasks`;
+  const [title, setTitle] = useState(project.title);
+  const [className, setClassName] = useState(project.className ?? '');
+  const [deadline, setDeadline] = useState(project.deadline);
+  const [checkinFreq, setCheckinFreq] = useState(project.checkinFrequency);
+  const [checkinDays, setCheckinDays] = useState<string[]>(project.checkinDays.map(day => DAY_LABELS[day]));
+  const [checkinTime, setCheckinTime] = useState(project.checkinTime.slice(0, 5));
   const [saved, setSaved] = useState(false);
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -43,7 +41,6 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
     setSaved(false); setError(''); setFieldErrors({});
     if (!title.trim()) { setError('프로젝트명을 입력해주세요.'); return; }
     if (checkinDays.length !== checkinFreq) { setError('체크인 주기와 선택한 요일 수를 맞춰주세요.'); return; }
-    if (!project) { setSaved(true); return; }
     inFlight.current = true; setBusy(true);
     try {
       await projectsApi.update(String(project.id), {
@@ -70,11 +67,6 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
     );
   };
 
-  const copyLink = () => {
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
   return (
     <div className="min-h-screen bg-white">
       <header className="h-12 border-b border-[#E5E7EB] bg-white sticky top-0 z-20 flex items-center">
@@ -95,12 +87,11 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
       </header>
 
       <main className="max-w-2xl mx-auto px-6 py-6 space-y-5">
-        {!project && <p className="text-sm text-muted-foreground">샘플 화면입니다. 실제 서버에 저장되지 않습니다.</p>}
-        {project && !manager && <p role="status">설정 변경은 팀장·공동 팀장만 가능합니다.</p>}
-        {project && project.status !== 'IN_PROGRESS' && <p role="status">완료·종료된 프로젝트는 설정을 변경할 수 없습니다.</p>}
+        {!manager && <p role="status">설정 변경은 팀장·공동 팀장만 가능합니다.</p>}
+        {project.status !== 'IN_PROGRESS' && <p role="status">완료·종료된 프로젝트는 설정을 변경할 수 없습니다.</p>}
         {error && <div className="space-y-2"><p role="alert" className="text-destructive">{error}</p>{locked && <Btn onClick={reload}>최신 상태 불러오기</Btn>}</div>}
         {Object.entries(fieldErrors).map(([key, message]) => <p key={key} role="alert" className="text-destructive">{message}</p>)}
-        {saved && <p role="status" className="text-brand-blue">{project ? '설정이 저장되었습니다.' : '샘플 화면에만 반영되었습니다.'}</p>}
+        {saved && <p role="status" className="text-brand-blue">설정이 저장되었습니다.</p>}
         <form id="project-settings-form" onSubmit={save} onChange={() => setSaved(false)}>
         <fieldset disabled={busy || !writable} className="space-y-5 min-w-0">
         {/* Basic info */}
@@ -180,32 +171,7 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
         </form>
 
         {/* Invite link */}
-        {project ? (project.myRole !== 'MEMBER' && <InviteLinkPanel project={project} reload={reload!} />) : (
-        <section className="border border-[#E5E7EB] rounded-md overflow-hidden">
-          <div className="px-5 py-3 bg-[#F9FAFB] border-b border-[#E5E7EB]">
-            <span className="text-[12px] font-semibold text-[#374151]">초대 링크</span>
-          </div>
-          <div className="px-5 py-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <div className="flex-1 px-3 h-8 flex items-center border border-[#E5E7EB] rounded-md bg-[#F9FAFB]">
-                <span className="text-[12px] text-[#9CA3AF] font-mono truncate">{project ? '초대 링크 연결 대기' : inviteLink}</span>
-              </div>
-              <Btn variant="secondary" size="sm" disabled={Boolean(project)} onClick={copyLink}>
-                <Copy className="w-3.5 h-3.5" />
-                {copied ? '복사됨!' : '복사'}
-              </Btn>
-            </div>
-            <button disabled={Boolean(project)} className="disabled:opacity-50 flex items-center gap-1.5 text-[12px] text-[#6B7280] hover:text-[#111827] transition-colors">
-              <RefreshCw className="w-3.5 h-3.5" />
-              링크 재생성
-            </button>
-            <p className="text-[11px] text-[#9CA3AF]">
-              재생성 시 기존 참여자는 유지되며, 기존 링크로는 새 가입이 불가능합니다.
-            </p>
-          </div>
-        </section>
-
-        )}
+        {manager && <InviteLinkPanel project={project} reload={reload} />}
 
         {/* Member management */}
         <section className="border border-[#E5E7EB] rounded-md overflow-hidden">
@@ -214,7 +180,7 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
               <p className="text-[13px] font-medium text-[#111827]">팀원 관리</p>
               <p className="text-[12px] text-[#9CA3AF]">가입 승인, 역할 변경, 팀원 내보내기</p>
             </div>
-            <Btn variant="secondary" size="sm" onClick={() => navigate(project ? `/projects/${project.id}/members` : '/members')}>
+            <Btn variant="secondary" size="sm" onClick={() => navigate(`/projects/${project.id}/members`)}>
               팀원 관리 →
             </Btn>
           </div>
@@ -232,8 +198,8 @@ function SettingsForm({ project, reload }: { project?: ProjectResponse; reload?:
             <Btn
               variant="secondary"
               size="sm"
-              disabled={busy || !manager || locked || project?.status === 'CLOSED'}
-              onClick={() => navigate(project ? `/projects/${project.id}/close` : '/close-project')}
+              disabled={busy || !manager || locked || project.status === 'CLOSED'}
+              onClick={() => navigate(`/projects/${project.id}/close`)}
               className="text-[#DC2626] border-[#FECACA] hover:bg-[#FEF2F2]"
             >
               <AlertOctagon className="w-3.5 h-3.5" />

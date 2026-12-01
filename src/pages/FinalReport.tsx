@@ -1,79 +1,18 @@
 import { useCallback } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, Navigate, useParams } from 'react-router';
 import { reportsApi, type PlanComparison } from '@/api/reports';
-import { ROLE_LABELS } from '@/api/projects';
+import { projectsApi, ROLE_LABELS } from '@/api/projects';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { sampleMembers } from '@/data/sampleData';
 import { Badge, Btn, RoleBadgeDs, NavBack } from '@/components/ds';
 
-const projectSummary = {
-  name: 'HCI 기말 발표 과제',
-  course: '인간컴퓨터상호작용',
-  startDate: '2024-04-01',
-  endDate: '2024-06-13',
-  totalTasks: 7,
-  completedTasks: 1,
-  totalCheckins: 15,
-  completedCheckins: 12,
+type ReportSummary = {
+  name: string; course: string; startDate: string; endDate: string;
+  totalTasks: number; completedTasks: number; totalCheckins: number; completedCheckins: number;
 };
-
-const memberSummary = [
-  { id: 'm1', checkinRate: 100, completedTasks: 1, delayedTasks: 0, lateCheckins: 0, missedCheckins: 0 },
-  { id: 'm2', checkinRate: 40, completedTasks: 0, delayedTasks: 1, lateCheckins: 0, missedCheckins: 2 },
-  { id: 'm3', checkinRate: 100, completedTasks: 0, delayedTasks: 0, lateCheckins: 0, missedCheckins: 0 },
-  { id: 'm4', checkinRate: 80, completedTasks: 0, delayedTasks: 0, lateCheckins: 1, missedCheckins: 0 },
-];
-
-const blockedHistory = [
-  { taskName: '자료 조사', assignee: '박서연', date: '2024-05-28', reason: '자료 부족', resolved: false },
-];
-
-const checkinMissedHistory = [
-  { name: '박서연', date: '2024-06-03', consecutive: 1 },
-  { name: '박서연', date: '2024-06-05', consecutive: 2 },
-];
-
-const cancelledTasks: { title: string; cancelledAt: string }[] = [];
-const assigneeChanges: { taskName: string; from: string; to: string; date: string }[] = [];
-
-const memberMap = Object.fromEntries(sampleMembers.map(m => [m.id, m]));
-
-const activity = [
-  ...blockedHistory.map(item => ({
-    date: item.date,
-    title: item.taskName,
-    detail: `${item.assignee} · ${item.reason}`,
-    label: item.resolved ? '막힘 해결' : '막힘',
-    variant: item.resolved ? 'safe' as const : 'caution' as const,
-  })),
-  ...checkinMissedHistory.map(item => ({
-    date: item.date,
-    title: item.name,
-    detail: `연속 ${item.consecutive}회 누락`,
-    label: '체크인 누락',
-    variant: 'critical' as const,
-  })),
-  ...cancelledTasks.map(item => ({
-    date: item.cancelledAt,
-    title: item.title,
-    detail: '',
-    label: '작업 취소',
-    variant: 'default' as const,
-  })),
-  ...assigneeChanges.map(item => ({
-    date: item.date,
-    title: item.taskName,
-    detail: `${item.from} → ${item.to}`,
-    label: '담당자 변경',
-    variant: 'default' as const,
-  })),
-].sort((a, b) => b.date.localeCompare(a.date));
-
-type ReportSummary = typeof projectSummary;
-
-type ReportMember = Omit<(typeof memberSummary)[number], 'checkinRate'> & {
-  name: string; role: string; checkinRate: number | null;
+type ReportMember = {
+  id: string; name: string; role: string; checkinRate: number | null;
+  completedTasks: number; delayedTasks: number; lateCheckins: number; missedCheckins: number;
 };
 type ReportActivity = {
   date: string; title: string; detail: string; label: string;
@@ -95,30 +34,24 @@ const percent = (eligible: number, submitted: number) =>
 
 export function FinalReport() {
   const { projectId } = useParams();
-  if (projectId) return <LiveReport key={projectId} projectId={projectId} />;
-  return <ReportView projectSummary={projectSummary}
-    delayedTasks={memberSummary.reduce((total, member) => total + member.delayedTasks, 0)}
-    memberSummary={memberSummary.flatMap(summary => {
-      const member = memberMap[summary.id];
-      return member ? [{ ...summary, name: member.name, role: member.role }] : [];
-    })}
-    activity={activity} boardPath="/task-board" />;
+  return projectId ? <LiveReport key={projectId} projectId={projectId} /> : <Navigate to="/projects" replace />;
 }
 
 function LiveReport({ projectId }: { projectId: string }) {
   const load = useCallback((signal: AbortSignal) => reportsApi.detail(projectId, signal), [projectId]);
   const query = useApiQuery(load);
+  const loadOverview = useCallback((signal: AbortSignal) => projectsApi.overview(projectId, signal), [projectId]);
+  const closedAt = query.data?.project.closedAt;
+  const overview = useApiQuery(loadOverview, false, !!closedAt);
   const boardPath = `/projects/${projectId}/tasks`;
-  if (query.loading || !query.data) return (
-    <main className="mx-auto max-w-4xl space-y-4 p-6">
-      <Link to={boardPath} className="text-sm text-brand-blue hover:underline">작업 보드</Link>
-      {query.error ? <><p role="alert">{query.error}</p><Btn onClick={query.retry}>다시 시도</Btn></>
-        : <LoadingSkeleton label="최종 리포트" className="max-w-lg" />}
-    </main>
-  );
+  if (query.loading || !query.data) {
+    return <ReportLoadingScreen boardPath={boardPath} error={query.error} retry={query.retry} />;
+  }
 
   const report = query.data;
   return <ReportView boardPath={boardPath} delayedTasks={report.tasks.overdueTasks}
+    closed={!!closedAt}
+    openIssueTasks={closedAt && overview.data?.asOf === closedAt ? overview.data.openIssueTasks : undefined}
     projectSummary={{
       name: report.project.title,
       course: report.project.className ?? '',
@@ -153,37 +86,79 @@ function LiveReport({ projectId }: { projectId: string }) {
     eventsTruncated={report.eventsTruncated} planComparison={report.planComparison} />;
 }
 
-const completedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' });
-const deltaLabel = (days: number | null) => days == null ? '—' : days === 0 ? '당일' : days > 0 ? `${days}일 늦음` : `${-days}일 일찍`;
+const completedDate = new Intl.DateTimeFormat('ko-KR', { month: 'long', day: 'numeric', timeZone: 'Asia/Seoul' });
+const reportDate = (date: string | null) => date ? completedDate.format(new Date(date)) : '—';
 
 function PlanComparisonView({ comparison }: { comparison: PlanComparison }) {
-  return <section className="my-8 space-y-3" aria-label="계획과 실제 완료 비교">
-    <h2 className="text-lg font-semibold">계획과 실제 완료 비교</h2>
-    {comparison.hasUnconfirmedChanges && <p>종료 시점에 미확정 변경이 남아 있습니다. 현재 편집 마감은 최종 확정 마감과 다를 수 있습니다.</p>}
-    {comparison.hasConfirmedPlan
-      ? <p>최초 확정 v{comparison.initialPlan?.version} · 최종 확정 v{comparison.finalPlan?.version}</p>
-      : <p>확정 계획이 없어 비교 기준이 없습니다.</p>}
+  return <section className="mt-9 space-y-3" aria-labelledby="plan-comparison-title">
+    <h2 id="plan-comparison-title" className="text-xl font-semibold">계획과 실제 완료 비교</h2>
+    {comparison.hasUnconfirmedChanges && <p className="text-sm text-muted-foreground">최종 확정에 반영되지 않은 변경이 있어요.</p>}
     {comparison.tasks.length > 0 && <div className="overflow-x-auto">
-      <table className="w-full whitespace-nowrap text-left text-sm">
-        <thead><tr>{['작업', '최초 확정 마감', '최종 확정 마감', '현재 마감', '실제 완료일 (한국 시간)', '최초 대비', '최종 대비'].map(label =>
-          <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
+      <table className="w-full min-w-[28rem] text-left text-sm">
+        <thead className="bg-muted text-muted-foreground"><tr>{['작업', '확정 마감', '실제 완료일'].map(label =>
+          <th key={label} scope="col" className="px-3 py-2.5 font-medium">{label}</th>)}</tr></thead>
         <tbody>{comparison.tasks.map(task => <tr key={task.taskId} className="border-t border-border">
-          <th scope="row" className="p-2 font-medium">{task.title}</th>
-          <td className="p-2">{task.initialDueDate ?? '—'}</td>
-          <td className="p-2">{task.finalDueDate ?? '—'}</td>
-          <td className="p-2">{task.currentDueDate ?? '—'}</td>
-          <td className="p-2">{task.actualCompletedAt ? completedDate.format(new Date(task.actualCompletedAt)) : '—'}</td>
-          <td className="p-2">{deltaLabel(task.completionDeltaDaysFromInitial)}</td>
-          <td className="p-2">{deltaLabel(task.completionDeltaDaysFromFinal)}</td>
+          <th scope="row" className="px-3 py-3 align-top font-medium">{task.title}</th>
+          <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums">
+            {task.initialDueDate !== task.finalDueDate && <span className="text-muted-foreground">{reportDate(task.initialDueDate)} → </span>}
+            <strong className="font-semibold">{reportDate(task.finalDueDate)}</strong>
+            {task.initialDueDate !== task.finalDueDate && <span className="ml-2"><Badge variant="outline">변경</Badge></span>}
+            {task.currentDueDate !== task.finalDueDate && <p className="mt-1 text-xs text-muted-foreground">
+              미확정 마감: {task.currentDueDate ? reportDate(task.currentDueDate) : '없음'}
+            </p>}
+          </td>
+          <td className="whitespace-nowrap px-3 py-3 align-top tabular-nums">
+            {task.actualCompletedAt ? reportDate(task.actualCompletedAt) : <span className="text-muted-foreground">
+              {task.status === 'CANCELLED' ? '취소' : '미완료'}
+            </span>}
+          </td>
         </tr>)}</tbody>
       </table>
     </div>}
+    <details className="text-xs text-muted-foreground">
+      <summary className="cursor-pointer">비교 기준 보기</summary>
+      <p className="mt-1">최초 확정 v{comparison.initialPlan?.version} · 최종 확정 v{comparison.finalPlan?.version}</p>
+    </details>
   </section>;
 }
 
-function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boardPath, eventsTruncated, planComparison }: {
+export function ReportLoadingScreen({ boardPath, error, retry }: {
+  boardPath: string;
+  error?: string;
+  retry?: () => void;
+}) {
+  return (
+    <div className="min-h-screen bg-white">
+      <ReportHeader boardPath={boardPath} />
+      <main className="mx-auto max-w-4xl space-y-4 px-6 py-8 sm:py-12">
+        {error ? <><p role="alert">{error}</p><Btn onClick={retry}>다시 시도</Btn></>
+          : <LoadingSkeleton label="최종 리포트" className="max-w-lg" />}
+      </main>
+    </div>
+  );
+}
+
+function ReportHeader({ boardPath }: { boardPath: string }) {
+  return (
+    <header className="border-b border-border">
+      <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-3 pr-6">
+        <div className="flex h-full min-w-0 items-center gap-2">
+          <NavBack fallback={boardPath} />
+          <span className="truncate text-sm font-medium">최종 리포트</span>
+        </div>
+        <Link to={boardPath} className="shrink-0 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
+          작업 보드
+        </Link>
+      </div>
+    </header>
+  );
+}
+
+function ReportView({ projectSummary, delayedTasks, closed, openIssueTasks, memberSummary, activity, boardPath, eventsTruncated, planComparison }: {
   projectSummary: ReportSummary;
   delayedTasks: number;
+  closed?: boolean;
+  openIssueTasks?: number;
   memberSummary: ReportMember[];
   activity: ReportActivity[];
   boardPath: string;
@@ -194,20 +169,9 @@ function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boa
   const ringRate = checkinRate ?? 0;
   return (
     <div className="min-h-screen bg-white">
-      <header className="border-b border-border">
-        <div className="mx-auto flex h-12 max-w-5xl items-center justify-between gap-3 pr-6">
-          <div className="flex h-full min-w-0 items-center gap-2">
-            <NavBack fallback="/dashboard" />
-            <span className="truncate text-sm font-medium">최종 리포트</span>
-          </div>
-          <Link to={boardPath} className="shrink-0 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted">
-            작업 보드
-          </Link>
-        </div>
-      </header>
+      <ReportHeader boardPath={boardPath} />
 
       <main className="mx-auto max-w-4xl px-6 py-8 sm:py-12">
-        {planComparison && <PlanComparisonView comparison={planComparison} />}
         <section aria-labelledby="report-title">
           <h1 id="report-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{projectSummary.name}</h1>
           <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-base text-muted-foreground">
@@ -223,9 +187,13 @@ function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boa
                 </dd>
               </div>
               <div>
-                <dt className="text-sm font-medium text-muted-foreground sm:text-base">지연 작업</dt>
+                <dt className="text-sm font-medium text-muted-foreground sm:text-base">{closed ? '종료 시 지연 작업' : '지연 작업'}</dt>
                 <dd className="mt-2 text-3xl font-semibold tabular-nums sm:text-4xl">{delayedTasks}<span className="ml-1 text-base font-medium text-muted-foreground">개</span></dd>
               </div>
+              {openIssueTasks !== undefined && <div className="col-span-2 border-t border-border pt-3 text-sm">
+                <dt className="inline text-muted-foreground">종료 시 미해결 이슈 작업</dt>
+                <dd className="ml-2 inline font-semibold tabular-nums">{openIssueTasks}개</dd>
+              </div>}
             </dl>
             <dl className="grid grid-cols-[1fr_auto] items-center gap-x-4 border-t border-border pt-5 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
               <dt className="self-end text-sm font-medium text-muted-foreground sm:text-base">체크인 완료율</dt>
@@ -301,6 +269,7 @@ function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boa
             </ol>
           )}
         </section>
+        {planComparison?.hasConfirmedPlan && <PlanComparisonView comparison={planComparison} />}
       </main>
     </div>
   );
