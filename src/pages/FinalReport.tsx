@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
-import { reportsApi } from '@/api/reports';
+import { reportsApi, type PlanComparison } from '@/api/reports';
 import { ROLE_LABELS } from '@/api/projects';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { useApiQuery } from '@/hooks/useApiQuery';
@@ -150,16 +150,45 @@ function LiveReport({ projectId }: { projectId: string }) {
         variant,
       };
     }).sort((a, b) => Date.parse(b.date) - Date.parse(a.date))}
-    eventsTruncated={report.eventsTruncated} />;
+    eventsTruncated={report.eventsTruncated} planComparison={report.planComparison} />;
 }
 
-function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boardPath, eventsTruncated }: {
+const completedDate = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeZone: 'Asia/Seoul' });
+const deltaLabel = (days: number | null) => days == null ? '—' : days === 0 ? '당일' : days > 0 ? `${days}일 늦음` : `${-days}일 일찍`;
+
+function PlanComparisonView({ comparison }: { comparison: PlanComparison }) {
+  return <section className="my-8 space-y-3" aria-label="계획과 실제 완료 비교">
+    <h2 className="text-lg font-semibold">계획과 실제 완료 비교</h2>
+    {comparison.hasUnconfirmedChanges && <p>종료 시점에 미확정 변경이 남아 있습니다. 현재 편집 마감은 최종 확정 마감과 다를 수 있습니다.</p>}
+    {comparison.hasConfirmedPlan
+      ? <p>최초 확정 v{comparison.initialPlan?.version} · 최종 확정 v{comparison.finalPlan?.version}</p>
+      : <p>확정 계획이 없어 비교 기준이 없습니다.</p>}
+    {comparison.tasks.length > 0 && <div className="overflow-x-auto">
+      <table className="w-full whitespace-nowrap text-left text-sm">
+        <thead><tr>{['작업', '최초 확정 마감', '최종 확정 마감', '현재 마감', '실제 완료일 (한국 시간)', '최초 대비', '최종 대비'].map(label =>
+          <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
+        <tbody>{comparison.tasks.map(task => <tr key={task.taskId} className="border-t border-border">
+          <th scope="row" className="p-2 font-medium">{task.title}</th>
+          <td className="p-2">{task.initialDueDate ?? '—'}</td>
+          <td className="p-2">{task.finalDueDate ?? '—'}</td>
+          <td className="p-2">{task.currentDueDate ?? '—'}</td>
+          <td className="p-2">{task.actualCompletedAt ? completedDate.format(new Date(task.actualCompletedAt)) : '—'}</td>
+          <td className="p-2">{deltaLabel(task.completionDeltaDaysFromInitial)}</td>
+          <td className="p-2">{deltaLabel(task.completionDeltaDaysFromFinal)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>}
+  </section>;
+}
+
+function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boardPath, eventsTruncated, planComparison }: {
   projectSummary: ReportSummary;
   delayedTasks: number;
   memberSummary: ReportMember[];
   activity: ReportActivity[];
   boardPath: string;
   eventsTruncated?: boolean;
+  planComparison?: PlanComparison;
 }) {
   const checkinRate = percent(projectSummary.totalCheckins, projectSummary.completedCheckins);
   const ringRate = checkinRate ?? 0;
@@ -178,6 +207,7 @@ function ReportView({ projectSummary, delayedTasks, memberSummary, activity, boa
       </header>
 
       <main className="mx-auto max-w-4xl px-6 py-8 sm:py-12">
+        {planComparison && <PlanComparisonView comparison={planComparison} />}
         <section aria-labelledby="report-title">
           <h1 id="report-title" className="text-3xl font-semibold tracking-tight sm:text-4xl">{projectSummary.name}</h1>
           <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-base text-muted-foreground">

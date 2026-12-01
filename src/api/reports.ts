@@ -2,6 +2,19 @@ import { apiRequest, ApiError } from './client.ts';
 import { ROLE_LABELS } from './projects.ts';
 
 type CheckinCounts = { eligible: number; submitted: number; late: number; missed: number };
+export interface PlanComparison {
+  hasConfirmedPlan: boolean;
+  hasUnconfirmedChanges: boolean;
+  initialPlan: { version: number } | null;
+  finalPlan: { version: number } | null;
+  tasks: {
+    taskId: number; title: string;
+    initialDueDate: string | null; finalDueDate: string | null; currentDueDate: string | null;
+    actualCompletedAt: string | null;
+    completionDeltaDaysFromInitial: number | null;
+    completionDeltaDaysFromFinal: number | null;
+  }[];
+}
 export interface ProjectReport {
   project: { id: number; title: string; className: string | null; startDate: string; deadline: string; closedAt: string | null };
   tasks: { totalTasks: number; completedTasks: number; overdueTasks: number };
@@ -15,6 +28,7 @@ export interface ProjectReport {
     nickname?: string | null; actorNickname?: string | null; content?: string | null;
   }[];
   eventsTruncated?: boolean;
+  planComparison?: PlanComparison;
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>

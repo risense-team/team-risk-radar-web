@@ -1,4 +1,5 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { CheckinPlan } from "@/components/ProjectPlan";
 import { useCallback, useRef, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ProjectLoader } from "@/components/ProjectLoader";
@@ -238,12 +239,14 @@ function CheckinForm({
             </p>
           )}
         </div>
+        <CheckinPlan plan={current.submission.plan} />
         {current.submission.tasks.map((t) => (
           <section
             key={t.taskId}
             className="rounded-md border border-border p-5 space-y-3"
           >
             <TaskSummary task={t} />
+            <CheckinPlan plan={current.submission?.plan} taskId={t.taskId} />
             {t.issue?.open && (
               <p className="whitespace-pre-wrap text-sm">
                 이슈: {t.issue.content}
@@ -296,6 +299,7 @@ function CheckinForm({
         disabled={!canSubmit || action.busy || action.locked || uncertain}
         className="space-y-4"
       >
+        <CheckinPlan plan={current.plan} />
         {current.targets.map((t) => (
           <section
             key={t.taskId}
@@ -312,6 +316,7 @@ function CheckinForm({
               t.current && (
                 <>
                   <TaskSummary task={t.current} />
+                  <CheckinPlan plan={current.plan} taskId={t.taskId} />
                   <Link
                     to={`/projects/${project.id}/tasks/${t.taskId}`}
                     className="inline-block text-sm text-brand-blue hover:underline"

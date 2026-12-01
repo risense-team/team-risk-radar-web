@@ -1,7 +1,7 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { moveTask } from "@/lib/taskOrder";
 import { ApiError } from "@/api/client";
-import { Plus, ChevronDown, ClipboardCheck, Ellipsis, Info, SlidersHorizontal, GripVertical, Users } from "lucide-react";
+import { Plus, ChevronDown, ClipboardCheck, Ellipsis, Info, SlidersHorizontal, GripVertical, Trash2, Users } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem,
   DropdownMenuItem, DropdownMenuLabel, DropdownMenuPortal, DropdownMenuSeparator,
@@ -24,7 +24,7 @@ import {
   ProgressBar,
 } from "@/components/ds";
 import { tasksApi, TASK_STATUS, type Task, type TaskTemplate } from "@/api/tasks";
-import { DAY_LABELS, ROLE_LABELS, STATUS_LABELS, type ProjectResponse } from "@/api/projects";
+import { DAY_LABELS, ROLE_LABELS, STATUS_LABELS, projectsApi, type ProjectResponse } from "@/api/projects";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { PROJECT_TYPES } from "@/lib/projectTemplates";
 import { useApiAction } from "@/hooks/useApiAction";
@@ -73,6 +73,8 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
   templates: ReturnType<typeof useApiQuery<TaskTemplate[]>>;
   requestTemplates: () => void;
 }) {
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const deleteAction = useApiAction();
   const [searchParams, setSearchParams] = useSearchParams();
   const recommendedType = searchParams.get("template");
   const action = useApiAction();
@@ -216,11 +218,34 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
                   </DropdownMenuSub>
+                  {project.myRole === "LEADER" && <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem className="gap-2 text-red-600 focus:text-red-700" onSelect={() => deleteDialog.current?.showModal()}>
+                      <Trash2 aria-hidden="true" className="size-4" />프로젝트 삭제
+                    </DropdownMenuItem>
+                  </>}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           </div>
         </section>
+        {project.myRole === "LEADER" && <dialog ref={deleteDialog} aria-labelledby="delete-project-title"
+          aria-describedby="delete-project-description" className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg border border-border p-5 backdrop:bg-black/40"
+          onCancel={event => { if (deleteAction.busy) event.preventDefault(); }}>
+          <h2 id="delete-project-title" className="font-semibold">프로젝트를 삭제할까요?</h2>
+          <p id="delete-project-description" className="mt-2 break-words text-sm">
+            ‘{project.title}’에 대한 삭제 요청을 보냅니다. 프로젝트가 삭제되면 이 화면에서 되돌릴 수 없습니다.
+          </p>
+          {deleteAction.error && <p role="alert" className="mt-2 text-sm text-red-700">{deleteAction.error}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <Btn autoFocus disabled={deleteAction.busy} onClick={() => deleteDialog.current?.close()}>취소</Btn>
+            <Btn className="bg-red-600 text-white hover:bg-red-700" disabled={deleteAction.busy || deleteAction.locked}
+              onClick={() => void deleteAction.run(
+                () => projectsApi.remove(String(project.id)),
+                () => navigate("/projects", { replace: true }),
+              )}>{deleteAction.busy ? "삭제 중…" : "삭제"}</Btn>
+          </div>
+        </dialog>}
         <ProjectCalendarPanel project={project} query={q} links={links} templates={templates} requestTemplates={requestTemplates} recommendedType={recommendedType} onRecommendationDismiss={() => {
           if (!recommendedType) return;
           setSearchParams(current => {

@@ -1,5 +1,6 @@
 import type { CheckinSubmission } from "@/api/checkinOverview";
 import { TASK_STATUS } from "@/api/tasks";
+import { CheckinPlan } from "@/components/ProjectPlan";
 
 export function CheckinSubmissionView({
   submission,
@@ -21,12 +22,14 @@ export function CheckinSubmissionView({
             </>
           )}
         </p>
+        <CheckinPlan plan={submission.plan} />
         {submission.tasks.map((t) => (
           <section
             key={t.taskId}
             className="border-t border-border pt-3 space-y-2"
           >
             <h3 className="font-semibold break-words">{t.title}</h3>
+            <CheckinPlan plan={submission.plan} taskId={t.taskId} />
             <p className="text-sm">
               {TASK_STATUS[t.status as keyof typeof TASK_STATUS] ?? t.status} ·{" "}
               {t.progress}% · 하위 작업 {t.completedChildren}/{t.totalChildren}

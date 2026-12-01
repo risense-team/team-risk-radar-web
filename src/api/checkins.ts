@@ -1,4 +1,5 @@
 import { apiRequest, ApiError } from "./client.ts";
+import type { PlanDiagnostics } from "./plans.ts";
 
 export interface CheckinRound {
   id: number;
@@ -35,6 +36,7 @@ export interface CurrentCheckin {
   canEdit: boolean;
   unavailableReason: string | null;
   targets: CheckinTarget[];
+  plan?: PlanDiagnostics | null;
   submission: {
     roundId: number;
     revision: number;
@@ -42,6 +44,7 @@ export interface CurrentCheckin {
     submittedAt: string;
     updatedAt: string;
     tasks: CheckinSnapshot[];
+    plan?: PlanDiagnostics | null;
   } | null;
 }
 const object = (v: unknown): v is Record<string, unknown> =>
@@ -129,7 +132,7 @@ export function createCheckinsApi(request = apiRequest) {
         v.round !== null &&
         (!object(v.round) ||
           !Number.isSafeInteger(v.round.id) ||
-          v.round.projectId !== projectId ||
+          v.round.projectId !== projectNumber ||
           !["scheduledDate", "opensAt", "deadlineAt", "lateUntilAt"].every(
             (k) => typeof (v.round as Record<string, unknown>)[k] === "string",
           ))

@@ -1,4 +1,5 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { ProjectPlan } from "@/components/ProjectPlan";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { Link } from "react-router";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
@@ -260,6 +261,7 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
   return (
     <section id="calendar" aria-label="작업 흐름 달력">
       <div className="space-y-4">
+        {!demo && <ProjectPlan key={project.id} projectId={project.id} canConfirm={hasEditPermission} refreshKey={query.data} />}
         {action.error && <p role="alert">{action.error}</p>}
         {templateWarning && <p role="alert">{templateWarning}</p>}
         {query.error && <div role="alert">{query.error} <Btn onClick={query.retry}>다시 시도</Btn></div>}

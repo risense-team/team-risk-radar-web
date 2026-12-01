@@ -54,6 +54,10 @@ export function createProjectsApi(request: typeof apiRequest = apiRequest) {
       if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
       await request(`/projects/${id}/close`, { method: 'POST' });
     },
+    async remove(id: string) {
+      if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
+      await request(`/projects/${id}`, { method: 'DELETE' });
+    },
     async create(input: ProjectRequest) {
       return parseProject(await request('/projects', { method: 'POST', body: input }));
     },
