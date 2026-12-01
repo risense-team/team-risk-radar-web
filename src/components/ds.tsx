@@ -139,8 +139,8 @@ export function Badge({ children, variant = 'default', className = '' }: { child
 
 // ─── Risk Badge ──────────────────────────────────────────────────────────────
 
-export function RiskScore({ score }: { score: number | null }) {
-  if (score === null) return <Badge variant="outline">위험 점수 · 연동 대기</Badge>;
+export function RiskScore({ score, emptyLabel = "위험 점수 · 연동 대기" }: { score: number | null; emptyLabel?: string }) {
+  if (score === null) return <Badge variant="outline">{emptyLabel}</Badge>;
   const { variant, label } = getRiskInfo(score);
   return (
     <Badge variant={variant}>

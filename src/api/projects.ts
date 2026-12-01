@@ -10,6 +10,7 @@ export interface ProjectRequest {
   checkinTime: string;
   checkinFrequency: number;
   checkinDays: CheckinDay[];
+  projectType?: string;
 }
 export interface ProjectResponse extends Omit<ProjectRequest, 'className'> {
   className: string | null;

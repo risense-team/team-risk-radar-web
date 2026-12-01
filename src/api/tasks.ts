@@ -12,6 +12,7 @@ export interface TaskInput {
   title: string;
   size: TaskSize;
   dueDate: string | null;
+  startDate?: string | null;
   sortOrder?: number | null;
 }
 export interface Task extends TaskInput {
@@ -22,6 +23,11 @@ export interface Task extends TaskInput {
   sortOrder: number;
   assignees: { memberId: number; nickname: string; assignedAt: string }[];
   updatedAt: string;
+  revision?: number;
+  riskScore?: number | null;
+  overdue?: boolean;
+  dueSoon?: boolean;
+  missingCompletionEvidence?: boolean;
 }
 export interface Prerequisite {
   taskId: number;
@@ -58,7 +64,17 @@ export interface SubTaskInput {
 export interface TaskTemplate {
   template: string;
   name: string;
-  tasks: { title: string; size: TaskSize }[];
+  tasks: { title: string; size: TaskSize; itemId?: string; prerequisiteItemIds?: string[] }[];
+}
+export interface TemplateSelection {
+  itemId: string;
+  startDate: string;
+  dueDate: string;
+  prerequisiteItemIds?: string[];
+}
+export interface Dependency {
+  taskId: number;
+  prerequisiteTaskId: number;
 }
 export interface AssignmentHistory {
   id: number;
@@ -97,7 +113,11 @@ function task(v: unknown): Task {
         Number.isSafeInteger(a.memberId) &&
         typeof a.nickname === "string",
     ) ||
-    (v.dueDate !== null && typeof v.dueDate !== "string")
+    (v.dueDate !== null && typeof v.dueDate !== "string") ||
+    (v.startDate != null && typeof v.startDate !== "string") ||
+    (v.revision !== undefined && (!Number.isSafeInteger(v.revision) || Number(v.revision) < 0)) ||
+    (v.riskScore != null && (typeof v.riskScore !== "number" || !Number.isFinite(v.riskScore))) ||
+    ["overdue", "dueSoon", "missingCompletionEvidence"].some(key => v[key] != null && typeof v[key] !== "boolean")
   )
     throw invalid();
   return v as unknown as Task;
@@ -133,6 +153,15 @@ export function createTasksApi(request = apiRequest) {
     },
     async update(p: number, t: number, input: TaskInput) {
       await request(path(p, t), { method: "PUT", body: input });
+    },
+    async schedule(p: number, t: number, body: { startDate: string; dueDate: string; expectedRevision: number }) {
+      return task(await request(path(p, t) + "/schedule", { method: "PATCH", body }));
+    },
+    async dependencies(p: number | string, signal?: AbortSignal) {
+      return array(await request(base(p) + "/dependencies", { signal }), v => {
+        if (!object(v) || !Number.isSafeInteger(v.taskId) || !Number.isSafeInteger(v.prerequisiteTaskId)) throw invalid();
+        return v as unknown as Dependency;
+      });
     },
     async cancel(p: number, t: number) {
       await request(path(p, t) + "/cancel", { method: "POST" });
@@ -171,6 +200,9 @@ export function createTasksApi(request = apiRequest) {
             (t) =>
               object(t) &&
               typeof t.title === "string" &&
+              (t.itemId === undefined || (typeof t.itemId === "string" && t.itemId.length > 0)) &&
+              (t.prerequisiteItemIds == null || (Array.isArray(t.prerequisiteItemIds) &&
+                t.prerequisiteItemIds.every(id => typeof id === "string"))) &&
               TASK_SIZES.includes(t.size as TaskSize),
           )
         )
@@ -178,11 +210,11 @@ export function createTasksApi(request = apiRequest) {
         return v as unknown as TaskTemplate;
       });
     },
-    async fromTemplate(p: number, template: string, dueDate: string | null) {
+    async fromTemplate(p: number, template: string, schedule: string | null | TemplateSelection[]) {
       return array(
         await request(base(p) + "/from-template", {
           method: "POST",
-          body: { template, dueDate },
+          body: Array.isArray(schedule) ? { template, items: schedule } : { template, dueDate: schedule },
         }),
         task,
       );

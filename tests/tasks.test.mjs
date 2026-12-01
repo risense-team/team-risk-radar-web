@@ -206,3 +206,30 @@ test("relationships and artifacts follow documented identifiers and request bodi
     (e) => e.code === "INVALID_RESPONSE",
   );
 });
+
+test("schedule writes both dates with a revision and returns the updated task", async () => {
+  const body = { startDate: "2026-11-25", dueDate: "2026-11-30", expectedRevision: 4 };
+  const updated = { ...task, startDate: body.startDate, dueDate: body.dueDate, revision: 5, riskScore: 25, overdue: false };
+  const api = createTasksApi(async (path, options) => {
+    assert.equal(path, "/projects/2/tasks/11/schedule");
+    assert.deepEqual(options, { method: "PATCH", body });
+    return updated;
+  });
+  assert.deepEqual(await api.schedule(2, 11, body), updated);
+});
+
+test("reads bulk dependencies and applies template selections without the legacy common deadline", async () => {
+  const items = [
+    { itemId: "outline", startDate: "2026-11-25", dueDate: "2026-11-26" },
+    { itemId: "draft", startDate: "2026-11-27", dueDate: "2026-11-30", prerequisiteItemIds: ["outline"] },
+  ];
+  const dependencies = [{ taskId: 12, prerequisiteTaskId: 11 }];
+  const api = createTasksApi(async (path, options) => {
+    if (path === "/projects/2/tasks/dependencies") return dependencies;
+    assert.equal(path, "/projects/2/tasks/from-template");
+    assert.deepEqual(options, { method: "POST", body: { template: "REPORT", items } });
+    return [task];
+  });
+  assert.deepEqual(await api.dependencies("2"), dependencies);
+  assert.deepEqual(await api.fromTemplate(2, "REPORT", items), [task]);
+});

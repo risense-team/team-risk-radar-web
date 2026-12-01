@@ -37,6 +37,7 @@ export function CreateProject() {
     try {
       const project = await projectsApi.create({
         title: formData.projectName.trim(), className: formData.courseName.trim(),
+        projectType: formData.projectType,
         deadline: formData.deadline, checkinTime: `${formData.checkinTime}:00`,
         checkinFrequency: formData.checkinFrequency,
         checkinDays: (Object.keys(DAY_LABELS) as CheckinDay[]).filter(day => formData.checkinDays.includes(DAY_LABELS[day])),

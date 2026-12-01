@@ -53,6 +53,7 @@ export default function App() {
       <Route path="/projects/:projectId/checkin" element={<ProjectCheckin />} />
       <Route path="/projects/:projectId/settings" element={<ProjectSettings />} />
       <Route path="/projects/:projectId/calendar" element={<ProjectTasksRedirect />} />
+      <Route path="/projects/:projectId/report" element={<FinalReport />} />
       <Route path="/projects/:projectId/tasks" element={<ProjectTasks />} />
       <Route path="/projects/:projectId/tasks/:taskId" element={<ProjectTaskDetail />} />
       <Route path="/projects/:projectId/members" element={<ProjectTeam />} />

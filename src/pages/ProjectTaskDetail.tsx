@@ -125,7 +125,7 @@ function Detail({
                 <div className="flex items-center gap-3 flex-wrap min-w-0 flex-1">
                   <h1 className="text-lg break-words">{t.title}</h1>
                   <SizeBadgeDs size={t.size} />
-                  <RiskScore score={null} />
+                  <RiskScore score={t.riskScore ?? null} emptyLabel="점수 없음" />
                 </div>
                 {manager && (
                   <div className="flex items-center gap-2 ml-auto shrink-0">
@@ -194,9 +194,15 @@ function Detail({
               )}
               <div className="grid md:grid-cols-3 gap-5">
                 <div className="md:col-span-2 space-y-4">
-                  <Section title="리스크 원인">
-                    <p className="text-muted-foreground">점수·통계 연동 보류</p>
-                  </Section>
+                  {(t.overdue || t.dueSoon || t.missingCompletionEvidence) && (
+                    <Section title="작업 상태 알림">
+                      <ul className="list-disc space-y-1 pl-5 text-sm">
+                        {t.overdue && <li>마감일이 지났습니다.</li>}
+                        {t.dueSoon && <li>마감일이 임박했습니다.</li>}
+                        {t.missingCompletionEvidence && <li>완료 근거가 부족합니다.</li>}
+                      </ul>
+                    </Section>
+                  )}
                   <Section title="진행률 분석">
                     <p>
                       {TASK_STATUS[t.status]} · 진행률 {t.progress}%

@@ -50,16 +50,10 @@ function ProjectTaskBoard({ projectId }: { projectId: string }) {
     [projectId, templatesRequested],
   );
   const q = useApiQuery(load, true);
-  const taskIds = q.data?.filter(task => task.status !== "CANCELLED").map(task => task.id).sort((a, b) => a - b).join(",") ?? "";
-  const loadLinks = useCallback((signal: AbortSignal) => Promise.all(
-    (taskIds ? taskIds.split(",").map(Number) : []).map(async taskId => ({
-      taskId,
-      prerequisites: await tasksApi.prerequisites(projectId, taskId, signal),
-    })),
-  ), [projectId, taskIds]);
-  const links = useApiQuery(loadLinks, true, q.data !== null);
+  const loadLinks = useCallback((signal: AbortSignal) => tasksApi.dependencies(projectId, signal), [projectId]);
+  const links = useApiQuery(loadLinks, true);
   const templates = useApiQuery(loadTemplates);
-  const pending = q.initialLoading || (taskIds !== "" && links.initialLoading) ||
+  const pending = q.initialLoading || links.initialLoading ||
     (hasRecommendation && templates.initialLoading);
   return (
     <ProjectLoader id={projectId} pending={pending}>
@@ -89,6 +83,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
   const [filter, setFilter] = useState("전체");
   const [sort, setSort] = useState("기본 순서");
   const [cancelled, setCancelled] = useState(false);
+  const [analysisFilter, setAnalysisFilter] = useState<"overdue" | "dueSoon" | "missingCompletionEvidence" | null>(null);
   const writable =
     project.myRole !== "MEMBER" &&
     project.status === "IN_PROGRESS" &&
@@ -97,12 +92,15 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
     .filter((t) => {
       if (filter === "취소") return t.status === "CANCELLED";
       if (!cancelled && t.status === "CANCELLED") return false;
+      if (analysisFilter && !t[analysisFilter]) return false;
       if (filter === "미배정") return !t.assignees.length;
       if (filter === "막힘") return t.status === "BLOCKED";
       return true;
     })
     .sort((a, b) =>
-      sort === "진행률"
+      sort === "리스크"
+        ? (b.riskScore ?? -Infinity) - (a.riskScore ?? -Infinity) || a.sortOrder - b.sortOrder
+        : sort === "진행률"
         ? b.progress - a.progress
         : sort === "마감일"
           ? (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999")
@@ -113,7 +111,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
   const [ghost, setGhost] = useState<{ x: number; y: number; title: string } | null>(null);
   const [dragSource, setDragSource] = useState<number | null>(null);
   const [dropTarget, setDropTarget] = useState<{ id: number; placement: "before" | "after" } | null>(null);
-  const canReorder = writable && !action.busy && !q.loading && !q.error && !form && sort === "기본 순서" && filter === "전체" && !cancelled;
+  const canReorder = writable && !action.busy && !q.loading && !q.error && !form && sort === "기본 순서" && filter === "전체" && !cancelled && !analysisFilter;
   const resetDrag = () => { dragging.current = null; setDragSource(null); setDropTarget(null); setGhost(null); };
   const reorder = (source: number, target: number, placement?: "before" | "after") => {
     if (!canReorder || source === target) return;
@@ -201,6 +199,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
                   </DropdownMenuSub>
+                  <DropdownMenuItem asChild><Link to={`${projectPath}/report`}>최종 리포트</Link></DropdownMenuItem>
                   <DropdownMenuSeparator />
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger className="gap-2">
@@ -247,16 +246,18 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
               <DropdownMenuContent align="start">
                 <DropdownMenuCheckboxItem checked={cancelled} onCheckedChange={setCancelled}>취소 포함</DropdownMenuCheckboxItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel>분석 필터 · 연동 보류</DropdownMenuLabel>
-                {["지연", "마감 임박", "완료 근거 부족"].map((f) => <DropdownMenuItem key={f} disabled>{f}</DropdownMenuItem>)}
+                <DropdownMenuLabel>분석 필터</DropdownMenuLabel>
+                {([["overdue", "지연"], ["dueSoon", "마감 임박"], ["missingCompletionEvidence", "완료 근거 부족"]] as const).map(([key, label]) => (
+                  <DropdownMenuCheckboxItem key={key} checked={analysisFilter === key}
+                    onCheckedChange={checked => setAnalysisFilter(checked ? key : null)}>{label}</DropdownMenuCheckboxItem>
+                ))}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
           <div className="relative">
             <select aria-label="작업 정렬" value={sort} onChange={(e) => setSort(e.target.value)}
               className="h-8 cursor-pointer appearance-none rounded-md border border-border bg-white pl-3 pr-8 text-xs font-medium text-foreground hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              {["기본 순서", "마감일", "진행률"].map((s) => <option key={s} value={s}>{s}</option>)}
-              <option disabled>리스크 · 연동 보류</option>
+              {["기본 순서", "마감일", "진행률", "리스크"].map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
             <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           </div>
@@ -409,7 +410,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       <SizeBadgeDs size={t.size} />
                     </td>
                     <td className="p-3">
-                      <RiskScore score={null} />
+                      <RiskScore score={t.riskScore ?? null} emptyLabel="점수 없음" />
                     </td>
                   </tr>
                 ))}

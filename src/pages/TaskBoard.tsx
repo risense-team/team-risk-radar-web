@@ -34,10 +34,10 @@ const demoCalendar = {
   starts: Object.fromEntries(sampleTasks.map(task => [
     taskId(task.id), { start: demoStartDates[task.id] ?? task.dueDate, due: task.dueDate },
   ])),
-  links: sampleTasks.map(task => ({
+  links: sampleTasks.flatMap(task => task.prerequisiteIds.map(id => ({
     taskId: taskId(task.id),
-    prerequisites: task.prerequisiteIds.map(id => ({ taskId: taskId(id) })),
-  })),
+    prerequisiteTaskId: taskId(id),
+  }))),
 };
 const demoQuery = { data: demoTasks, loading: false, error: '', retry() {}, updateData() {} };
 

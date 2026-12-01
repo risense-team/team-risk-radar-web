@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type D
 import { Link } from "react-router";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { ApiError } from "@/api/client";
-import { tasksApi, type Task, type TaskTemplate } from "@/api/tasks";
+import { tasksApi, type Dependency, type Task, type TaskTemplate, type TemplateSelection } from "@/api/tasks";
 import type { ProjectResponse } from "@/api/projects";
 import { TaskForm } from "@/components/TaskForm";
 import { Btn } from "@/components/ds";
@@ -46,16 +46,16 @@ function taskRange(task: Task, starts: Starts): Range | undefined {
   const end = datePart(task.dueDate);
   if (!Number.isFinite(stamp(end))) return;
   const local = starts[task.id];
-  const start = local?.due === end && /^\d{4}-\d{2}-\d{2}$/.test(local.start)
-    && Number.isFinite(stamp(local.start)) && local.start <= end ? local.start : end;
+  const candidate = task.startDate === undefined && local?.due === end ? local.start : task.startDate;
+  const start = candidate && Number.isFinite(stamp(candidate)) && candidate <= end ? candidate : end;
   return { start, end };
 }
 
-type TaskLinks = { taskId: number; prerequisites: { taskId: number }[] }[];
+type TaskLinks = Dependency[];
 export type CalendarLinks = Pick<ReturnType<typeof useApiQuery<TaskLinks>>, "data" | "error" | "retry">;
 
 export function ProjectCalendarPanel({ project, query, links, templates, requestTemplates, recommendedType, onRecommendationDismiss, demo }: {
-  project: Pick<ProjectResponse, "id" | "deadline" | "myRole" | "status">;
+  project: Pick<ProjectResponse, "id" | "deadline" | "myRole" | "status" | "projectType">;
   query: Pick<ReturnType<typeof useApiQuery<Task[]>>, "data" | "error" | "loading" | "retry" | "updateData">;
   links?: CalendarLinks;
   templates?: ReturnType<typeof useApiQuery<TaskTemplate[]>>;
@@ -66,7 +66,7 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
 }) {
   const base = `/projects/${project.id}`;
   const storageKey = demo ? "risense:project-calendar:demo" : `risense:project-calendar:starts:${project.id}`;
-  const [starts, setStarts] = useState(() => demo?.starts ?? readStarts(storageKey));
+  const [starts] = useState(() => demo?.starts ?? readStarts(storageKey));
   const deadline = datePart(project.deadline);
   const anchor = Number.isFinite(stamp(deadline)) ? deadline : today();
   const [view, setView] = useState(() => {
@@ -106,7 +106,6 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
     setPanel(null);
     onRecommendationDismiss?.();
   }
-  const [storageWarning, setStorageWarning] = useState("");
   const [templateName, setTemplateName] = useState("");
   const [templateStart, setTemplateStart] = useState(() => {
     const defaultStart = shift(anchor, -13);
@@ -133,8 +132,9 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
   const tasks = useMemo(() => query.data?.filter(task => task.status !== "CANCELLED"), [query.data]);
   const taskLinks = demo?.links ?? links?.data;
   const choices = calendarTemplates(templates?.data ?? []);
+  const preferredType = recommendation ?? PROJECT_TYPES.find(type => type.value === project.projectType);
   const template = choices.find(item => item.template === templateName)
-    ?? (recommendation && choices.find(item => matchesProjectType(item, recommendation)))
+    ?? (preferredType && choices.find(item => matchesProjectType(item, preferredType)))
     ?? choices[0];
   const templateSpan = gap(templateStart, templateDue);
   const validTemplateRange = templateSpan >= 0 && templateSpan <= 92;
@@ -168,17 +168,6 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
     return owner < 0 ? "bg-slate-100 text-slate-900" : colors[owner % colors.length];
   }
 
-  function storeStarts(additions: Starts) {
-    const next = { ...starts, ...readStarts(storageKey), ...additions };
-    setStarts(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-      setStorageWarning("");
-    } catch {
-      setStorageWarning("브라우저 저장 공간을 사용할 수 없어 시작일이 현재 화면에만 유지됩니다.");
-    }
-  }
-
   function save(task: Task, dates: Range) {
     if (!canEdit || dates.start > dates.end) return;
     const previous = taskRange(task, starts);
@@ -186,17 +175,18 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
     void action.run(async () => {
       setPendingSchedule({ taskId: task.id, dates });
       try {
-        const latest = await tasksApi.detail(project.id, String(task.id));
-        if (latest.status === "CANCELLED" || latest.dueDate !== task.dueDate) {
-          query.retry();
-          throw new ApiError(409, "TASK_SCHEDULE_CHANGED", "다른 곳에서 작업 일정이 변경되었습니다. 달력을 다시 열어 최신 일정을 확인해주세요.");
+        const latest = task.revision === undefined ? await tasksApi.detail(project.id, String(task.id)) : task;
+        if (latest.revision === undefined || latest.status === "CANCELLED" || latest.dueDate !== task.dueDate) {
+          throw new ApiError(409, "TASK_SCHEDULE_CHANGED", "최신 작업 정보를 확인한 뒤 일정을 다시 변경해주세요.");
         }
-        if (previous?.end !== dates.end) {
-          await tasksApi.update(project.id, task.id, { title: latest.title, size: latest.size, dueDate: dates.end, sortOrder: null });
-          query.updateData(current => current?.map(item => item.id === task.id ? { ...item, dueDate: dates.end } : item) ?? null);
-        }
-        storeStarts({ [task.id]: { start: dates.start, due: dates.end } });
+        const saved = await tasksApi.schedule(project.id, task.id, {
+          startDate: dates.start, dueDate: dates.end, expectedRevision: latest.revision,
+        });
+        query.updateData(current => current?.map(item => item.id === saved.id ? saved : item) ?? null);
         setSelected(null);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 409) query.retry();
+        throw error;
       } finally {
         setPendingSchedule(null);
       }
@@ -207,42 +197,34 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
     if (!template || !canEdit || templates?.loading || !plan.length) return;
     setTemplateWarning("");
     void action.run(async () => {
-      if (template.template.startsWith("local:")) {
-        const datesToStore: Starts = {};
-        try {
-          for (const item of plan) {
-            const task = await tasksApi.create(project.id, { title: item.title, size: item.size, dueDate: item.due });
-            datesToStore[task.id] = { start: item.start, due: item.due };
-          }
-        } catch (error) {
-          if (!Object.keys(datesToStore).length || (error instanceof ApiError && error.status === 401)) throw error;
-          setTemplateWarning("일부 작업만 추가됐습니다. 달력에서 생성된 작업을 확인하고 남은 작업을 추가해주세요.");
-        } finally {
-          if (Object.keys(datesToStore).length) storeStarts(datesToStore);
-        }
+      const selections = plan.flatMap((item): TemplateSelection[] => item.itemId ? [{
+        itemId: item.itemId,
+        startDate: item.start,
+        dueDate: item.due,
+        ...(item.prerequisiteItemIds?.length ? { prerequisiteItemIds: item.prerequisiteItemIds } : {}),
+      }] : []);
+      if (!template.template.startsWith("local:") && selections.length === plan.length) {
+        await tasksApi.fromTemplate(project.id, template.template, selections);
         return;
       }
-      const created = await tasksApi.fromTemplate(project.id, template.template, templateDue);
-      const pending = [...plan];
-      const datesToStore: Starts = {};
-      const dates = await Promise.allSettled(created.map(async task => {
-        const index = pending.findIndex(item => item.title === task.title);
-        if (index < 0) return;
-        const [item] = pending.splice(index, 1);
-        if (task.dueDate !== item.due) {
-          await tasksApi.update(project.id, task.id, {
-            title: task.title, size: task.size, dueDate: item.due, sortOrder: null,
-          });
+
+      // Older template catalogs and the built-in generic template have no server item IDs.
+      let created = 0;
+      try {
+        for (const item of plan) {
+          await tasksApi.create(project.id, { title: item.title, size: item.size, startDate: item.start, dueDate: item.due });
+          created++;
         }
-        datesToStore[task.id] = { start: item.start, due: item.due };
-      }));
-      const unauthorized = dates.find(result => result.status === "rejected" && result.reason instanceof ApiError && result.reason.status === 401);
-      if (unauthorized?.status === "rejected") throw unauthorized.reason;
-      storeStarts(datesToStore);
-      if (pending.length || dates.some(result => result.status === "rejected")) {
-        setTemplateWarning("템플릿 작업을 추가했지만 일부 마감일을 배치하지 못했습니다. 달력에서 해당 작업을 확인해주세요.");
+      } catch (error) {
+        if (!created || (error instanceof ApiError && error.status === 401)) throw error;
+        setTemplateWarning("일부 작업만 추가됐습니다. 달력에서 생성된 작업을 확인하고 남은 작업을 추가해주세요.");
       }
-    }, () => { closeTemplate(); showPeriod(templateStart, templateSpan + 1); query.retry(); });
+    }, () => {
+      closeTemplate();
+      showPeriod(templateStart, templateSpan + 1);
+      query.retry();
+      links?.retry();
+    });
   }
 
   function startDrag(event: DragEvent, item: Drag) {
@@ -280,7 +262,6 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
       <div className="space-y-4">
         {action.error && <p role="alert">{action.error}</p>}
         {templateWarning && <p role="alert">{templateWarning}</p>}
-        {storageWarning && <p role="alert">{storageWarning}</p>}
         {query.error && <div role="alert">{query.error} <Btn onClick={query.retry}>다시 시도</Btn></div>}
         {panel === "template" && (
           <section className="space-y-3 rounded-lg border border-border p-4" aria-label="작업 템플릿 미리보기">
@@ -528,7 +509,7 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
                     />)}
                   </div>
                   {showLinks && taskLinks && <svg aria-hidden="true" className="pointer-events-none absolute inset-0 text-slate-400" width={width} height={chartHeight}>
-                    {taskLinks.flatMap(({ taskId, prerequisites }) => prerequisites.map(({ taskId: source }) => {
+                    {taskLinks.map(({ taskId, prerequisiteTaskId: source }) => {
                       const from = scheduled.findIndex(item => item.task.id === source);
                       const to = scheduled.findIndex(item => item.task.id === taskId);
                       if (from < 0 || to < 0) return null;
@@ -549,7 +530,7 @@ export function ProjectCalendarPanel({ project, query, links, templates, request
                           <path d={`M ${x2 - 4} ${y2 - 3} L ${x2} ${y2} L ${x2 - 4} ${y2 + 3}`} />
                         </g>
                       );
-                    }))}
+                    })}
                   </svg>}
                   {scheduled.map(({ task, dates, first, last }, index) => {
                     const description = `${task.title} · ${task.assignees.map(member => member.nickname).join(", ") || "미배정"} · ${dates.start} ~ ${dates.end}`;
