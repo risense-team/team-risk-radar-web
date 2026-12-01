@@ -1,5 +1,6 @@
 import { LoadingSkeleton } from "@/components/LoadingSkeleton";
 import { TaskIssue } from "@/components/TaskIssue";
+import { TaskRisk } from "@/components/TaskRisk";
 import { GripVertical, House } from "lucide-react";
 import { createPortal } from "react-dom";
 import { ApiError } from "@/api/client";
@@ -11,7 +12,6 @@ import { TaskForm } from "@/components/TaskForm";
 import {
   Btn,
   NavBack,
-  RiskScore,
   SizeBadgeDs,
   ProgressBar,
   Input,
@@ -125,7 +125,7 @@ function Detail({
                 <div className="flex items-center gap-3 flex-wrap min-w-0 flex-1">
                   <h1 className="text-lg break-words">{t.title}</h1>
                   <SizeBadgeDs size={t.size} />
-                  <RiskScore score={t.riskScore ?? null} emptyLabel="점수 없음" />
+                  <TaskRisk task={t} />
                 </div>
                 {manager && (
                   <div className="flex items-center gap-2 ml-auto shrink-0">

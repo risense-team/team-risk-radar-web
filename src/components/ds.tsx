@@ -139,9 +139,19 @@ export function Badge({ children, variant = 'default', className = '' }: { child
 
 // ─── Risk Badge ──────────────────────────────────────────────────────────────
 
-export function RiskScore({ score, emptyLabel = "위험 점수 · 연동 대기" }: { score: number | null; emptyLabel?: string }) {
+const riskLevels = {
+  SAFE: { variant: 'safe', label: '안정' },
+  WATCH: { variant: 'watch', label: '관찰' },
+  CAUTION: { variant: 'caution', label: '주의' },
+  DANGER: { variant: 'danger', label: '위험' },
+  CRITICAL: { variant: 'critical', label: '심각' },
+} as const;
+
+export function RiskScore({ score, level, emptyLabel = "위험 점수 · 연동 대기" }: {
+  score: number | null; level?: keyof typeof riskLevels | null; emptyLabel?: string;
+}) {
   if (score === null) return <Badge variant="outline">{emptyLabel}</Badge>;
-  const { variant, label } = getRiskInfo(score);
+  const { variant, label } = (level && riskLevels[level]) || getRiskInfo(score);
   return (
     <Badge variant={variant}>
       {label} {score}

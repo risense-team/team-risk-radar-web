@@ -121,24 +121,20 @@ function CheckinForm({
     Object.fromEntries(
       current.targets
         .filter((t) => t.current)
-        .map((t) => [
-          t.taskId,
-          {
-            issueContent: t.current?.issue?.open
-              ? (t.current.issue.content ?? "")
-              : "",
-            requestToTeam:
-              current.submission?.tasks.find((s) => s.taskId === t.taskId)
-                ?.requestToTeam ??
-              t.current?.requestToTeam ??
-              "",
-            nextAction:
-              current.submission?.tasks.find((s) => s.taskId === t.taskId)
-                ?.nextAction ??
-              t.current?.nextAction ??
-              "",
-          },
-        ]),
+        .map((t) => {
+          const saved = current.submission?.tasks.find((task) => task.taskId === t.taskId);
+          const answers = current.submission ? saved : t.current;
+          return [
+            t.taskId,
+            {
+              issueContent: t.current?.issue?.open
+                ? (t.current.issue.content ?? "")
+                : "",
+              requestToTeam: answers?.requestToTeam ?? "",
+              nextAction: answers?.nextAction ?? "",
+            },
+          ];
+        }),
     ),
   );
   const targets = current.targets.filter((t) => t.excludedReason === null);

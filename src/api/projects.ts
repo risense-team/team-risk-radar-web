@@ -46,6 +46,14 @@ export function createProjectsApi(request: typeof apiRequest = apiRequest) {
       if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
       return parseProject(await request(`/projects/${id}`, { signal }));
     },
+    async overview(id: string, signal?: AbortSignal) {
+      if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
+      const value = await request(`/projects/${id}/overview`, { signal }) as { overdueTasks: number; openIssueTasks: number } | null;
+      if (!value || ![value.overdueTasks, value.openIssueTasks].every(count => Number.isSafeInteger(count) && count >= 0)) {
+        throw new ApiError(502, 'INVALID_RESPONSE', '프로젝트 현황 응답 형식을 확인할 수 없습니다.');
+      }
+      return value;
+    },
     async update(id: string, input: ProjectRequest) {
       if (!/^[1-9]\d*$/.test(id)) throw new ApiError(404, 'PROJECT_NOT_FOUND', '프로젝트를 찾을 수 없습니다.');
       await request(`/projects/${id}`, { method: 'PUT', body: input });

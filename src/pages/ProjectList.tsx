@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router';
 import { Plus, ChevronRight } from 'lucide-react';
 import { projectsApi, ROLE_LABELS } from '@/api/projects';
 import { useApiQuery } from '@/hooks/useApiQuery';
-import { Btn, Badge, RiskScore, RoleBadgeDs, FilterTabs, Divider } from '@/components/ds';
+import { Btn, Badge, RoleBadgeDs, FilterTabs, Divider } from '@/components/ds';
 
 type StatusFilter = '전체' | '진행 중' | '완료' | '종료';
 type RoleFilter = '전체' | '내가 관리' | '내가 팀원';
@@ -137,7 +137,7 @@ export function ProjectList() {
                       {project.status === 'DONE' ? (
                         <Badge variant="safe">완료</Badge>
                       ) : (
-                        project.status === 'CLOSED' ? <Badge variant="default">종료</Badge> : <RiskScore score={null} />
+                        project.status === 'CLOSED' ? <Badge variant="default">종료</Badge> : <Badge variant="default">진행 중</Badge>
                       )}
                       <ChevronRight className="w-3.5 h-3.5 lg:size-4 text-[#D1D5DB] group-hover:text-[#9CA3AF] transition-colors" />
                     </div>

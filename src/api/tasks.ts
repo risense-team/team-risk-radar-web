@@ -25,6 +25,9 @@ export interface Task extends TaskInput {
   updatedAt: string;
   revision?: number;
   riskScore?: number | null;
+  riskLevel?: "SAFE" | "WATCH" | "CAUTION" | "DANGER" | "CRITICAL" | null;
+  riskAssessmentStatus?: "ASSESSED" | "COMPLETED" | "EXCLUDED" | "INSUFFICIENT_DATA" | null;
+  riskReasons?: { code: string; message: string }[] | null;
   overdue?: boolean;
   dueSoon?: boolean;
   missingCompletionEvidence?: boolean;

@@ -13,13 +13,13 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { ProjectCalendarPanel, type CalendarLinks } from "@/pages/ProjectCalendar";
 import { ProjectLoader } from "@/components/ProjectLoader";
 import { TaskForm } from "@/components/TaskForm";
+import { TaskRisk } from "@/components/TaskRisk";
 import {
   Badge,
   Btn,
   NavBack,
   RoleBadgeDs,
   Input,
-  RiskScore,
   SizeBadgeDs,
   ProgressBar,
 } from "@/components/ds";
@@ -75,6 +75,10 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
 }) {
   const deleteDialog = useRef<HTMLDialogElement>(null);
   const deleteAction = useApiAction();
+  const overview = useApiQuery(useCallback((signal: AbortSignal) => {
+    void q.data;
+    return projectsApi.overview(String(project.id), signal);
+  }, [project.id, q.data]), true);
   const [searchParams, setSearchParams] = useSearchParams();
   const recommendedType = searchParams.get("template");
   const action = useApiAction();
@@ -246,6 +250,14 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
               )}>{deleteAction.busy ? "삭제 중…" : "삭제"}</Btn>
           </div>
         </dialog>}
+        <section aria-label="프로젝트 현황" className="flex flex-wrap items-center gap-3 text-sm">
+          {overview.data ? <>
+            <Badge variant="outline">지연 작업 {overview.data.overdueTasks}개</Badge>
+            <Badge variant="outline">미해결 이슈 작업 {overview.data.openIssueTasks}개</Badge>
+            <Btn onClick={overview.retry} disabled={overview.loading}>현황 새로고침</Btn>
+          </> : overview.error ? <><p role="alert">{overview.error}</p><Btn onClick={overview.retry}>현황 다시 시도</Btn></>
+            : <p role="status">프로젝트 현황을 불러오는 중…</p>}
+        </section>
         <ProjectCalendarPanel project={project} query={q} links={links} templates={templates} requestTemplates={requestTemplates} recommendedType={recommendedType} onRecommendationDismiss={() => {
           if (!recommendedType) return;
           setSearchParams(current => {
@@ -435,7 +447,7 @@ function TaskBoardData({ project, q, links, templates, requestTemplates }: {
                       <SizeBadgeDs size={t.size} />
                     </td>
                     <td className="p-3">
-                      <RiskScore score={t.riskScore ?? null} emptyLabel="점수 없음" />
+                      <TaskRisk task={t} />
                     </td>
                   </tr>
                 ))}
